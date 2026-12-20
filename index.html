@@ -9,7 +9,7 @@ form > label {display:block;margin:.65rem 0}
 form > label:not(:has(input[type=checkbox])) input, form > label select {display:block;max-width:100%;margin-top:.25rem}
 #nav button {min-width:0;white-space:normal;overflow-wrap:normal}
 output {display:block;margin:.6rem 0}
-</style><main><h1>Выберите имя ребёнка вместе</h1><p class="muted">Прототип v0.6.2 с вымышленными данными. Прогресс хранится в этой вкладке. Приглашения и переключение ролей демонстрационные. Данные между устройствами не передаются.</p><header id="head"></header><nav id="nav" aria-label="Основная навигация"></nav><div id="status" role="status"></div><article id="view"></article></main>
+</style><main><h1>Выберите имя ребёнка вместе</h1><p class="muted">Прототип v0.6.5 с вымышленными данными. Прогресс хранится в этой вкладке. Приглашения и переключение ролей демонстрационные. Данные между устройствами не передаются.</p><header id="head"></header><nav id="nav" aria-label="Основная навигация"></nav><div id="status" role="status"></div><article id="view"></article></main>
 <script>
 'use strict';
 const names=[
@@ -43,15 +43,16 @@ const inviteRoute=params.get('invite');
 const familyInvite=['family','parent'].includes(inviteRoute);
 const roomParam=params.get('room');
 const anonymityNotice='Индивидуальные оценки участников скрыты. В небольших группах по общим результатам иногда можно догадаться, как проголосовал другой участник.';
+const guestAnonymity='Индивидуальные оценки участников скрыты.';
 const familyRelations=['Мама','Папа','Бабушка','Дедушка','Брат','Сестра','Тётя','Дядя','Друг семьи','Другое'];
-const relationField=(selected='')=>'<label> Кем вы приходитесь ребёнку <select name="relation" required>'+option('','Выберите вариант',selected)+familyRelations.map(n=>option(n,n,selected)).join('')+'</select></label>';
+const relationField=(selected='')=>'<label> Кем вы являетесь для малыша? <select name="relation" required>'+option('','Выберите вариант',selected)+familyRelations.map(n=>option(n,n,selected)).join('')+'</select></label>';
 let page=s.account||s.quickStarted||params.get('mode')==='web'?'Подбор':'Старт', reviewed=false, cursor=s.projects[s.ix]?.at??0, soloLast, pairIndex=0, role=0, pairUndo, familyRole=0, familyIndex=0, notice='';
 let selection=new Set(), exportKey='', exportWithFio=false, importDraft=null, familyUndo=null;
 function roomLink(kind,room){
  return '?invite='+kind+(room.key?'&room='+encodeURIComponent(room.key):'');
 }
 const DEMO_INVITE='PAIR-DEMO';
-let revealedRecovery='',transferPhase=0;
+let revealedRecovery='',transferPhase=0,recoveryOrigin='Старт';
 const recoveryMessage='Код не подошёл или больше не действует. Проверьте запись или используйте уже привязанный аккаунт.';
 const canManagePair=()=>role===1&&pair()?.guestPartner&&pair().demoAccess!==false;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -65,14 +66,14 @@ function pairAccess(){
  return '<h2>Гостевой доступ партнёра</h2><p>Демонстрация в одной вкладке. Сохраните одноразовый код в защищённом месте. Он нужен, если пропадут все гостевые сессии. Код действует 90 дней, после использования потребуется новый.</p>'+
  (revealedRecovery?'<p role="status">Код показан один раз.</p><label>Код восстановления <input readonly value="'+esc(revealedRecovery)+'"></label>'+button('Сохранено, скрыть код','hideRecovery'):button('Подтвердить и показать новый код','issueRecovery'))+
  (pair().recovery?.status==='active'?button('Отозвать код','revokeRecovery'):'')+
- '<h3>Перенос с действующего устройства</h3><p>На новом устройстве начните перенос. На прежнем подтвердите запрос. После переноса прежняя сессия завершится. Ниже имитация обеих сторон в этой вкладке.</p>'+
+ '<details '+(transferPhase?'open':'')+'><summary>Дополнительные действия</summary><h3>Перенос с действующего устройства</h3><p>На новом устройстве начните перенос. На прежнем подтвердите запрос. После переноса прежняя сессия завершится. Ниже имитация обеих сторон в этой вкладке.</p>'+
  (transferPhase===1?button('Подтвердить на действующем устройстве · демо','confirmTransfer'):button('Начать перенос · демо','beginTransfer'))+
- button('Имитировать потерю всех сессий','losePair')+button('Назад к подбору','returnPair');
+ button('Имитировать потерю всех сессий','losePair')+'</details>'+button('Назад к подбору','returnPair');
 }
 function pairRecovery(){
  return '<h2>Восстановить гостевой доступ партнёра</h2><p>Демонстрация. Введите сохранённый код восстановления пары. Если ранее привязали аккаунт, войдите через email.</p>'+
- '<form id="recoveryForm"><label>Одноразовый код восстановления <input name="secret" autocomplete="off" required></label><button>Восстановить участие</button></form>'+
- button('Войти в ранее привязанный аккаунт','login')+button('Вернуться на старт','recoveryExit');
+ '<form id="recoveryForm"><label>Одноразовый код восстановления <input name="secret" autocomplete="off" required></label><button>Восстановить доступ</button></form>'+
+ button('Войти в существующий аккаунт','login')+button('Назад','recoveryExit');
 }
 const inviteAccess=()=>familyInvite||inviteRoute==='pair';
 s.pairs??=[];s.families??=[];s.roomNames??=[];
@@ -225,27 +226,34 @@ function groupedIds(id,allowed,enabled){
  const group=enabled&&groupsOfNames.find(ids=>ids.includes(id));
  return group?group.filter(k=>allowed.includes(k)):[id];
 }
-function fioFields(value){
+function fioFields(value,gender='all',dynamic=false){
  const f=value??blankFio();
- const fields=(suffix,label)=>'<fieldset><legend>'+label+'</legend><label>Фамилия <input name="surname'+suffix+'" autocomplete="family-name" value="'+esc(f['surname'+suffix])+'"></label><label>Отчество <input name="patronymic'+suffix+'" autocomplete="additional-name" value="'+esc(f['patronymic'+suffix])+'"></label></fieldset>';
- return '<p>Фамилия и отчество необязательны. Используются на карточках и в экспорте при включении.</p>'+fields('','Общие параметры')+
- '<details><summary>Отдельные варианты для мальчика и девочки</summary>'+fields('M','Для мальчика')+fields('F','Для девочки')+'</details>'+
- '<label><input type="checkbox" name="show" '+(f.show?'checked':'')+'> Показывать ФИО</label> <output data-fio-preview aria-live="polite"></output>';
+ const fields=(suffix,label,hidden=false)=>'<fieldset data-fio-sex="'+suffix+'"'+(hidden?' hidden':'')+'><legend>'+label+'</legend><label>Фамилия <input name="surname'+suffix+'" autocomplete="family-name" value="'+esc(f['surname'+suffix]??f.surname)+'"></label><label>Отчество <input name="patronymic'+suffix+'" autocomplete="additional-name" value="'+esc(f['patronymic'+suffix]??f.patronymic)+'"></label></fieldset>';
+ return '<p>Фамилия и отчество необязательны. Используются на карточках и в экспорте при включении.</p>'+
+ ((dynamic||gender!=='m'?fields('F','Для девочки',gender==='m'):'')+(dynamic||gender!=='f'?fields('M','Для мальчика',gender==='f'):''))+
+ '<label><input type="checkbox" name="show" '+(f.show?'checked':'')+'> Показывать ФИО в карточке</label> <output data-fio-preview aria-live="polite"></output>';
 }
-const fioFrom=(d)=>({...Object.fromEntries(['surname','patronymic','surnameM','patronymicM','surnameF','patronymicF'].map(k=>[k,d[k]??''])),show:!!d.show});
+function candidatesGender(ids,fallback='all'){
+ if(!ids.length)return fallback;
+ const genders=new Set(ids.map(id=>all().find(item=>item.id===id)?.g));
+ return genders.size===1?[...genders][0]:'all';
+}
+const fioFrom=(d,previous={})=>({...previous,...Object.fromEntries(['surname','patronymic','surnameM','patronymicM','surnameF','patronymicF'].filter(k=>Object.hasOwn(d,k)).map(k=>[k,d[k]])),show:!!d.show});
 function fioFor(id,f){
  const g=all().find(n=>n.id===id)?.g?.toUpperCase();
- return {...f,surname:f?.['surname'+g]||f?.surname,patronymic:f?.['patronymic'+g]||f?.patronymic};
+ return {...f,surname:f?.['surname'+g]??f?.surname,patronymic:f?.['patronymic'+g]??f?.patronymic};
 }
 const fullName=(id,f)=>{const a=fioFor(id,f);return [a.surname,name(id),a.patronymic].filter(Boolean).join(' ')};
 const relatedFio=(x,i)=>i===0||x.shareFio?{...x.fio,show:x.fioDisplay?.[i]??!!x.fio?.show}:blankFio();
 document.addEventListener('input',e=>{
  const form=e.target.form, output=form?.querySelector('[data-fio-preview]');
  if(!output)return;
- const f=fioFrom(Object.fromEntries(new FormData(form)));
+ const old=form.id==='soloFio'?p().soloFio:form.id==='exportFioForm'?(exportFio??listByKey(exportKey)?.fio):undefined;
+ const f=fioFrom(Object.fromEntries(new FormData(form)),old);
  output.textContent=f.show?'Предпросмотр: '+fullName('a',f)+' · '+fullName('f',f):'ФИО скрыто';
  if(form.id==='exportFioForm'){exportFio=f;const list=listByKey(exportKey);if(list)el('exportLive').innerHTML=exportRows(exportContent(list));}
  if(form.id==='soloFio'){
+  touchStart=null;
   p().soloFio=f;persist();
   const id=cardId(visibleIds(),p().ratings,cursor,deferFor(p(),'solo'));
   const current=document.querySelector('.name-card');
@@ -263,35 +271,83 @@ function nameCard(id,fio){
 
 const norm=(x)=>String(x??'').trim().toLowerCase().replaceAll('ё','е');
 const unique=(ids)=>[...new Set(ids)];
-const filterHistoryKey='babyNamesFilters';
-let filterEntry=null,filterDestination=null;
-function show(next){
+const navigationKey='babyNamesNavigation';
+let exportOrigin=null, restoringRoute=false, leavingRoute=false;
+const pairRoles=new Map(), familyRoles=new Map();
+function route(){
+ return {page,project:p()?projectKey(p()):null,list:activeList,
+  pairIndex,pairPanel,role,familyIndex,familyPanel,familyRole,filterOrigin,
+  draft:page==='Настройка'||page==='Фильтры'?draft:undefined,
+  exportKey,exportOrigin,exportWithFio,
+  authMode:page==='Вход'?s.authMode:undefined,
+  codeSent:page==='Вход'?!!s.codeSent:undefined};
+}
+function routeKey(r){
+ return JSON.stringify([r.page,r.project,r.page==='Списки'?r.list:null,
+  r.page==='Пара'?[r.pairIndex,r.pairPanel]:null,
+  r.page==='Семья'?[r.familyIndex,r.familyPanel]:null,
+  r.page==='Настройка'?!!r.draft?.pick:null,r.page==='Экспорт'?r.exportKey:null,
+  r.authMode,r.codeSent]);
+}
+function saveRoute(){
+ const current=route(),previous=history.state?.[navigationKey];
+ const depth=previous?.depth??0;
+ const push=previous&&!restoringRoute&&routeKey(previous.context)!==routeKey(current);
+ const state={[navigationKey]:{context:current,depth:depth+(push?1:0)}};
+ if(push)history.pushState(state,'');else history.replaceState(state,'');
+}
+function navigatePairPanel(next){pairPanel=next;render()}
+function change(next){
  if(page==='Списки'&&next!=='Списки'){selection.clear();selecting=false;activeList=undefined;batchOp=undefined}
  page=next;render();
-}
-function change(next){
- if(page==='Фильтры'&&next!=='Фильтры'&&history.state?.[filterHistoryKey]===filterEntry){
-  if(filterDestination===null){filterDestination=next;history.back()}
-  return;
- }
- show(next);
 }
 function openFilters(){
  if(page==='Фильтры')return;
  filterOrigin=page;
- if(page==='Настройка')draft.formFields=Object.fromEntries(new FormData(el('pairCreate')));
- filterEntry=crypto.randomUUID?.()??String(Date.now());
- history.pushState({[filterHistoryKey]:filterEntry},'');
- show('Фильтры');
-}
-window.addEventListener('popstate',()=>{
- if(page==='Фильтры'&&history.state?.[filterHistoryKey]!==filterEntry){
-  const next=filterDestination??filterOrigin;
-  filterDestination=null;
-  show(next);
- }else if(filterEntry&&history.state?.[filterHistoryKey]===filterEntry&&page===filterOrigin){
-  show('Фильтры');
+ if(page==='Настройка'){
+  draft.formFields=Object.fromEntries(new FormData(el('pairCreate')));
+  history.replaceState({[navigationKey]:{context:route(),depth:history.state?.[navigationKey]?.depth??0}},'');
  }
+ change('Фильтры');
+}
+function backTo(previous){
+ if(leavingRoute)return;
+ if(history.state?.[navigationKey]?.depth>0){leavingRoute=true;history.back()}
+ else change(previous);
+}
+let appliedFilterDraft=null;
+window.addEventListener('popstate',()=>{
+ leavingRoute=false;
+ const target=history.state?.[navigationKey]?.context;
+ if(!target)return;
+ restoringRoute=true;
+ try{
+  const project=s.projects.findIndex(x=>x.key===target.project&&!x.archived);
+  if(project>=0)s.ix=project;
+  cursor=p()?.at??0;
+  page=target.page;
+  if(page==='Вход'){
+   s.authMode=target.authMode;
+   s.codeSent=!s.account&&target.codeSent;
+  }
+  activeList=target.list;
+  selection.clear();selecting=false;batchOp=undefined;
+  pairIndex=target.pairIndex;familyIndex=target.familyIndex;
+  role=inviteRoute==='pair'?1:(pairRoles.get(pairIndex)??target.role??0);
+  familyRole=familyInvite?(inviteRoute==='parent'?1:2):(familyRoles.get(familyIndex)??target.familyRole??0);
+  pairPanel=target.pairPanel;familyPanel=target.familyPanel;
+  pairAt=pair()?.at?.[role]??0;familyAt=family()?.at?.[familyRole]??0;
+  filterOrigin=target.filterOrigin;
+  if(target.draft)draft=structuredClone(appliedFilterDraft??target.draft);
+  appliedFilterDraft=null;
+  exportKey=target.exportKey;exportOrigin=target.exportOrigin;
+  exportWithFio=target.exportWithFio;exportFio=undefined;
+  revealedRecovery='';transferPhase=0;touchStart=null;notice='';
+  if(page==='Гостевой доступ'&&!canManagePair())page='Восстановление';
+  if(page==='Доступ восстановлен'&&!canManagePair())page='Пара';
+  if(page==='Экспорт'&&!listByKey(exportKey))page=familyInvite?'Семья':inviteRoute==='pair'?'Пара':'Списки';
+  render();
+ }finally{restoringRoute=false}
 });
 const track=(type,props={})=>{
  s.analytics??=[];
@@ -307,6 +363,9 @@ const event=(recipient,text,x,id)=>s.events.push({recipient,text,id,project:s.ix
 const cards=(ids)=>ids.length?'<ul>'+ids.map(id=>'<li>'+esc(name(id))+'</li>').join('')+'</ul>':'<p>Пока пусто.</p>';
 const choices=()=>button('Не нравится','vote0')+button('Нравится','vote1')+button('Суперлайк','vote2');
 function render(){
+ if(page==='Пара')pairRoles.set(pairIndex,role);
+ if(page==='Семья'||page==='Приглашение')familyRoles.set(familyIndex,familyRole);
+ saveRoute();
  if(page==='Пара')s.lastScreen={page,index:pairIndex,role,panel:pairPanel};
  else if(page==='Семья')s.lastScreen={page,index:familyIndex,role:familyRole,panel:familyPanel};
  else delete s.lastScreen;
@@ -315,15 +374,15 @@ function render(){
  if(page==='Семья'&&familyPanel==='cards'&&family()){family().at??={};family().at[familyRole]=familyAt;}
  persist();
  const unread=s.events.filter(e=>e.recipient===role&&!e.read).length;
- const bare=['Старт','Вход','Знакомство','Приглашение','ДемоСсылка','Парное приглашение','Восстановление','Гостевой доступ'].includes(page)||familyInvite||(inviteRoute==='pair'&&!s.account);
+ const bare=['Старт','Вход','Знакомство','Приглашение','ДемоСсылка','Парное приглашение','Восстановление','Гостевой доступ','Доступ восстановлен'].includes(page)||familyInvite||(inviteRoute==='pair'&&role===1)||(page==='Семья'&&familyRole!==0);
  el('head').hidden=bare;
  el('nav').hidden=bare;
- el('head').innerHTML=!s.account?button('Создать аккаунт и сохранить','register')+button('Войти','login'):button(p()?.name??'Проекты','projects')+button('Уведомления'+(unread?' ('+unread+')':''),'events')+button('Профиль','profile');
+ el('head').innerHTML=!s.account?button('Создать аккаунт и сохранить прогресс','register')+button('Войти','login'):button(p()?.name??'Проекты','projects')+button('Уведомления'+(unread?' ('+unread+')':''),'events')+button('Профиль','profile');
  el('nav').innerHTML=['Подбор','Списки','Совместный подбор'].map((x,i)=>'<button data-action="tab'+i+'"'+(x===page?' class="active" aria-current="page"':'')+'>'+x+'</button>').join('');
  el('status').textContent=notice;
- const draw={'Парное приглашение':pairInviteView,'Гостевой доступ':pairAccess,Восстановление:pairRecovery,Старт:entry,Подбор:solo,Списки:lists,'Совместный подбор':together,Фильтры:filters,Проекты:projects,Уведомления:events,Вход:account,Быстрый:quickSetup,Знакомство:()=>identity(false),Профиль:()=>identity(true),Приглашение:guestForm,ДемоСсылка:()=>'<h2>Комната недоступна в этой вкладке</h2><p>Демонстрационные комнаты хранятся локально. Для теста откройте приглашение во вкладке организатора или используйте отдельный демо-сценарий.</p><a href="?invite='+esc(inviteRoute)+'">Открыть отдельную демо-комнату</a>',Экспорт:exportPreview,Перенос:importView,Обзор:projectOverview,Настройка:pairSetup,Пара:pairView,Семья:familyView};
+ const draw={'Парное приглашение':pairInviteView,'Гостевой доступ':pairAccess,Восстановление:pairRecovery,'Доступ восстановлен':()=>'<h2>Доступ восстановлен</h2><p>Ваши оценки сохранены. Можно создать аккаунт или продолжить гостем и сохранить новый код.</p>'+button('Создать аккаунт','pairRegister')+button('Продолжить гостем','returnPair')+button('Сохранить новый код','guestAccess'),Старт:entry,Подбор:solo,Списки:lists,'Совместный подбор':together,Фильтры:filters,Проекты:projects,Уведомления:events,Вход:account,Быстрый:quickSetup,Знакомство:()=>identity(false),Профиль:()=>identity(true),Приглашение:guestForm,ДемоСсылка:()=>'<h2>Комната недоступна в этой вкладке</h2><p>Данные этой комнаты доступны во вкладке, где она создана. Вернитесь в ту вкладку. Отдельная учебная комната показывает другую выборку.</p><a href="?invite='+esc(inviteRoute)+'">Открыть отдельную демо-комнату</a>',Экспорт:exportPreview,Перенос:importView,Обзор:projectOverview,Настройка:pairSetup,Пара:pairView,Семья:familyView};
  el('view').innerHTML=page==='Подбор'&&!p()?projects():draw[page]();
- if(page==='Настройка'&&draft.formFields){
+ if(page==='Настройка'&&draft.formFields&&el('pairCreate')){
   for(const field of el('pairCreate').elements){
    if(!field.name)continue;
    if(field.type==='checkbox')field.checked=Object.hasOwn(draft.formFields,field.name);
@@ -342,27 +401,41 @@ function render(){
  }
 }
 function entry(){
- return '<h2>Начните выбирать имя</h2><section><h3>Быстрый подбор — бесплатно, без регистрации</h3><p>Все фильтры, карточки имён, оценки, избранное и экспорт списков. Результаты хранятся в этой вкладке и могут потеряться после её закрытия. Чтобы сохранить их в аккаунте, можно зарегистрироваться позже.</p>'+button('Начать без регистрации','quick')+'</section><section><h3>Выбирать вместе — все возможности приложения бесплатно</h3><p>Выбирайте имя вместе, создавайте семейные голосования и возвращайтесь к спискам, проектам и результатам с разных устройств.</p>'+button('Создать бесплатный аккаунт','register')+'</section>'+button('У меня уже есть аккаунт','login')+button('Восстановить гостевой доступ к паре','recoverPair');
+ return '<h2>Начните выбирать имя</h2><section><h3>Быстрый подбор — бесплатно, без регистрации</h3><p>Все фильтры, карточки имён, оценки, избранное и экспорт списков. Результаты хранятся в этой вкладке и могут потеряться после её закрытия. Чтобы сохранить их в аккаунте, можно зарегистрироваться позже.</p>'+button('Начать без регистрации','quick')+'</section><section><h3>Выбирать вместе — все возможности приложения бесплатно</h3><p>Выбирайте имя вместе, создавайте семейные голосования и возвращайтесь к спискам, проектам и результатам с разных устройств.</p>'+button('Создать аккаунт','register')+'</section>'+button('У меня уже есть аккаунт','login')+button('Восстановить гостевой доступ','recoverPair');
 }
 function quickSetup(){
- return '<h2>Для кого выбираем имя?</h2><form id="quickSetup"><label> <select name="g"><option value="f">Для девочки</option><option value="m">Для мальчика</option><option value="all" selected>Пока не знаем</option></select></label>'+fioFields(blankFio())+'<button>Начать подбор</button></form>';
+ const fields=(suffix,label,hidden=false)=>'<fieldset data-quick-fio="'+suffix+'"'+(hidden?' hidden disabled':'')+'><legend>'+label+'</legend>'+
+  '<label>Фамилия <input name="surname'+suffix+'" autocomplete="family-name"></label><label>Отчество <input name="patronymic'+suffix+'" autocomplete="additional-name"></label></fieldset>';
+ return '<h2>Для кого выбираем имя?</h2><form id="quickSetup"><label> <select name="g"><option value="f">Для девочки</option><option value="m">Для мальчика</option><option value="all" selected>Пока не знаем</option></select></label>'+
+  fields('F','Для девочки')+fields('M','Для мальчика')+'<label><input type="checkbox" name="show"> Показывать ФИО в карточке</label><button>Начать подбор</button></form>';
 }
+document.addEventListener('change',e=>{
+ if(e.target.form?.id==='projectSettings'&&e.target.name==='childSex'){
+  e.target.form.querySelectorAll('[data-fio-sex]').forEach(fieldset=>{
+   fieldset.hidden=e.target.value!=='all'&&fieldset.dataset.fioSex!==e.target.value.toUpperCase();
+  });
+ }
+ if(e.target.form?.id!=='quickSetup'||e.target.name!=='g')return;
+ e.target.form.querySelectorAll('[data-quick-fio]').forEach(fieldset=>{
+  fieldset.hidden=e.target.value!=='all'&&fieldset.dataset.quickFio!==e.target.value.toUpperCase();
+ });
+});
 function solo(){
  const ids=visibleIds(),q=deferFor(p(),'solo'),id=cardId(ids,p().ratings,cursor,q);
  return '<h2>Одиночный подбор</h2>'+(!s.account?'<p>Оценки и списки хранятся в этой вкладке.</p>':'')+
  button('Фильтры ('+ids.length+')','filters')+
  (id?nameCard(id,p().soloFio)+previous(p().ratings,id)+groupOptions(id,ids,p().ratings,p().grouping!==false,'soloExact')+choices()+button(skipLabel(id,ids,p().grouping!==false),'skip'):
  '<p>'+(ids.length?(ids.some(k=>!(k in p().ratings))?'Проход завершён. Можно вернуться к отложенным именам.':'Подбор завершён. Посмотрите, какие имена вам понравились.'):'По выбранным условиям нет имён.')+'</p>')+
- navCards(cursor,ids.length)+button('Посмотреть результаты подбора','soloResults')+(!id&&positives().length?button('Скачать или скопировать список','preview_res'):'')+(!s.account?button('Сохранить прогресс в бесплатном аккаунте','register'):'')+
- (id?'<details><summary>Как имя звучит с фамилией и отчеством</summary><form id="soloFio">'+fioFields(p().soloFio)+'</form></details>':(q.some(k=>ids.includes(k)&&!(k in p().ratings))?button('Вернуться к отложенным','deferredPass'):'')+button('Изменить выборку','filters')+(s.account?button('Новый самостоятельный подбор','newSolo')+button('К обзору проекта','overview'):''));
+ navCards(cursor,ids.length)+button('Посмотреть результаты подбора','soloResults')+(s.account?button('Проект','overview'):'')+(!s.account?button('Сохранить прогресс','register'):'')+
+ (id?'<details><summary>Как имя звучит с фамилией и отчеством</summary><form id="soloFio">'+fioFields(p().soloFio,p().filter.g)+'</form></details>':(q.some(k=>ids.includes(k)&&!(k in p().ratings))?button('Вернуться к отложенным','deferredPass'):'')+button('Изменить выборку','filters')+(s.account?button('Новый самостоятельный подбор','newSolo'):''));
 }
 
 function filters(){
  const f=filterOrigin==='Настройка'?draft.filter:p().filter;
  const popularityOptions=[['pool','Топ-100'],['top','Исключить вложенный топ-20']].map(([k,n])=>'<label class="row"><input type="checkbox" name="'+k+'" '+(f[k]?'checked':'')+'>'+n+'</label>').join('');
  const checks=Object.entries(facets).filter(([k])=>k!=='letter').map(([key,[label,values]])=>'<fieldset><legend>'+label+'</legend>'+Object.entries(values).map(([v,n])=>'<label class="row"><input type="checkbox" name="'+key+'" value="'+esc(v)+'" '+(f[key]?.includes(v)?'checked':'')+'>'+esc(n)+'</label>').join('')+(key==='p'?popularityOptions:'')+'</fieldset>').join('');
- return '<h2>Фильтры</h2>'+button('Назад','filtersBack')+(filterOrigin==='Настройка'?'<p>Условия определяют набор имён для всех участников.</p>':'')+'<p>Демонстрационная подборка популярности · ориентир, без мест рейтинга.</p><form id="filtersForm"><label>Пол <select name="g">'+['all','f','m'].map(k=>option(k,sex(k),f.g)).join('')+'</select></label><label> Поиск <input name="q" value="'+esc(f.q)+'"></label>'+checks+'<fieldset><legend>Первая буква</legend><label><input type="checkbox" name="letter" value="vowel" '+(f.letter?.includes('vowel')?'checked':'')+'>Гласные</label><label><input type="checkbox" name="letter" value="consonant" '+(f.letter?.includes('consonant')?'checked':'')+'>Согласные</label><label>Конкретные буквы, например А, М, С <input name="letters" value="'+esc((f.letter??[]).filter(k=>k.length===1).join(' '))+'"></label></fieldset><p>Группировка связанных имён объединяет похожие формы на одной карточке; каждую форму можно оценить отдельно.</p>'+
- [['extended','Включить расширенный каталог']].map(([k,n])=>'<label class="row"><input type="checkbox" name="'+k+'" '+(f[k]?'checked':'')+'>'+n+'</label>').join('')+'<label><input type="checkbox" name="grouping" '+(p().grouping!==false?'checked':'')+'> Группировать связанные формы</label><p>Основной каталог содержит имена для базового подбора. Расширенный добавляет менее привычные варианты.</p><button>Применить фильтры</button></form>'+button('Сбросить фильтры','resetFilters');
+ return '<h2>Фильтры</h2>'+button('Назад','filtersBack')+(filterOrigin==='Настройка'?'<p>Условия определяют набор имён для всех участников.</p>':'')+'<p>Демонстрационная подборка популярности · ориентир, без мест рейтинга.</p><form id="filtersForm"><label>Пол <select name="g">'+['all','f','m'].map(k=>option(k,sex(k),f.g)).join('')+'</select></label><label> Поиск по имени <input name="q" value="'+esc(f.q)+'"></label>'+checks+'<fieldset><legend>Первая буква</legend><label><input type="checkbox" name="letter" value="vowel" '+(f.letter?.includes('vowel')?'checked':'')+'>Гласные</label><label><input type="checkbox" name="letter" value="consonant" '+(f.letter?.includes('consonant')?'checked':'')+'>Согласные</label><label>Конкретные буквы, например А, М, С <input name="letters" value="'+esc((f.letter??[]).filter(k=>k.length===1).join(' '))+'"></label></fieldset>'+
+ [['extended','Включить расширенный каталог']].map(([k,n])=>'<label class="row"><input type="checkbox" name="'+k+'" '+(f[k]?'checked':'')+'>'+n+'</label>').join('')+'<p>Основной каталог содержит имена для базового подбора. Расширенный добавляет менее привычные варианты.</p><label><input type="checkbox" name="grouping" '+(p().grouping!==false?'checked':'')+'> Группировать связанные формы</label><p>Группировка связанных имён объединяет похожие формы на одной карточке; каждую форму можно оценить отдельно.</p><button>Применить фильтры</button></form>'+button('Сбросить фильтры','resetFilters');
 }
 function canSeeResults(x,i){
  return !!(x.closed&&x.joined[i]&&!x.removed[i]&&(i===0||x.access==='all'||(x.access==='parents'&&i<2)));
@@ -373,7 +446,7 @@ function listSources(){
  if(inviteRoute==='pair'&&!s.account&&pair())out.push({key:'p'+pairIndex,title:pair().titles[role],ids:matches(pair()),fio:pair().fio[role]});
  if(familyInvite||!s.account){if(familyInvite&&family()&&canSeeResults(family(),familyRole))out.push({key:'f'+familyIndex,title:'Семейное голосование',ids:ranked(family()).map(y=>y.id),fio:relatedFio(family(),familyRole)});return out;}
  s.pairs.forEach((q,i)=>out.push({key:'p'+i,title:q.titles[role],ids:matches(q),fio:q.fio[role],type:(q.done.every(Boolean)?'Завершён':'В процессе')+' · '+matches(q).length+' мэтчей, '+matches(q).filter(k=>superMatch(q,k)).length+' супермэтчей',open:'pair'+i}));
- s.families.forEach((q,i)=>{if(canSeeResults(q,familyRole))out.push({key:'f'+i,title:'Семейное голосование '+(i+1),ids:ranked(q).map(a=>a.id),fio:relatedFio(q,familyRole),type:'Закрыто · '+q.joined.filter((j,k)=>j&&!q.removed[k]).length+' участников',open:'family'+i})});
+ s.families.forEach((q,i)=>{if((familyRole===0||i===familyIndex)&&canSeeResults(q,familyRole))out.push({key:'f'+i,title:'Семейное голосование '+(i+1),ids:ranked(q).map(a=>a.id),fio:relatedFio(q,familyRole),type:'Закрыто · '+q.joined.filter((j,k)=>j&&!q.removed[k]).length+' участников',open:'family'+i})});
  return out;
 }
 function listByKey(key){return listSources().find(x=>x.key===key)}
@@ -393,8 +466,26 @@ function lists(){
  button('Экспорт списка','preview_'+l.key,!l.ids.length)+(l.open?button('Открыть прогресс и итоги',l.open):'')+'</section>').join('')+
  (selecting&&count?button('Копировать','batchCopy')+(onlyPersonal()?button('Перенести','batchMove')+button('Удалить','batchDelete'):''):'')+
  (selecting&&count&&batchOp?'<form id="batchForm"><input type="hidden" name="op" value="'+batchOp+'"><label>Назначение <select name="dest">'+destination+s.projects.map((x,i)=>x.archived?'':option(i+':new',x.name+' · новый список')).join('')+'</select></label><label>Название нового списка <input name="title" value="Мой список"></label><button '+(!p()?'disabled':'')+'>Подтвердить</button></form>':'')+
- (p()?'<details><summary>Добавить своё имя</summary><form id="ownForm"><label>Имя <input name="name" autocomplete="given-name" required></label><label>Пол <select name="g"><option value="f">Женское</option><option value="m">Мужское</option></select></label><button>Добавить</button></form></details><form id="saveResultList"><label>Название списка <input name="title" placeholder="Имя для ребёнка"></label><button>Сохранить как список</button></form>':'')+
- (s.account?button('Парный подбор','startPair',!p())+button('Семейное голосование','startFamily',!p()):button('Сохранить в аккаунте','register'));
+ (p()?'<details><summary>Добавить своё имя</summary><form id="ownForm"><label>Имя <input name="name" autocomplete="off" required></label><div id="nameSuggestions" aria-live="polite"></div><label>Пол <select name="g"><option value="f">Женское</option><option value="m">Мужское</option></select></label><button type="submit">Сохранить своё имя</button></form></details><form id="saveResultList"><label>Название списка <input name="title" placeholder="Имя для ребёнка"></label><button>Сохранить как список</button></form>':'')+
+ ((s.account||(!familyInvite&&inviteRoute!=='pair'&&p()&&listByKey(activeList)))?button('Парный подбор','startPair',!p())+button('Семейное голосование','startFamily',!p()):'')+
+ (!s.account?button('Сохранить в аккаунте','register'):'');
+}
+function updateNameSuggestions(form){
+ const query=norm(form.elements.name.value), box=form.querySelector('#nameSuggestions');
+ const options=query?names.filter(item=>[item.n,...(item.aliases??[])].some(value=>norm(value).startsWith(query))):[];
+ const list=listByKey(activeList);
+ box.innerHTML=options.map(item=>button(item.n+' · '+sex(item.g)+(list?.ids.includes(item.id)?' · Уже в списке':''),'catalogAdd_'+item.id,list?.ids.includes(item.id))).join('');
+}
+document.addEventListener('input',event=>{
+ if(event.target.form?.id==='ownForm'&&event.target.name==='name')updateNameSuggestions(event.target.form);
+});
+function addNameToList(id){
+ const project=p();
+ const existing=/^l\d+$/.test(activeList)?project.lists[Number(activeList.slice(1))]:null;
+ const target=existing??{title:uniqueTitle(project,'Мой список'),ids:[]};
+ if(!existing){project.lists.push(target);activeList='l'+(project.lists.length-1)}
+ if(target.ids.includes(id)){notify('Имя уже в списке.');return}
+ target.ids.push(id);notify('Имя добавлено в список.');
 }
 function uniqueTitle(project,base){
  let title=base,num=2;
@@ -452,10 +543,18 @@ function exportContent(list){
    places.set(id,place);
   }
  }
- const items=list.ids.map(id=>{
+ const ordered= ['f','m'].flatMap(category=>list.ids.filter(id=>all().find(n=>n.id===id)?.g===category));
+ for(const id of list.ids)if(!ordered.includes(id))ordered.push(id);
+ const mixed=new Set(ordered.map(id=>all().find(n=>n.id===id)?.g)).size>1;
+ let previousCategory;
+ const items=ordered.flatMap(id=>{
   const label=exportWithFio?fullName(id,exportFio??list.fio):name(id);
   const place=places.get(id);
-  return place===undefined?label:place+' место · '+label+(place===1?' · Лидер категории':'');
+  const row=place===undefined?label:place+' место · '+label+(place===1?' · Лидер категории':'');
+  const category=all().find(n=>n.id===id)?.g;
+  const heading=mixed&&category!==previousCategory?(category==='f'?'Женские имена':category==='m'?'Мужские имена':'Другие имена'):null;
+  previousCategory=category;
+  return heading?[heading,row]:[row];
  });
  return {title,subtitle:list.title,items};
 }
@@ -468,7 +567,7 @@ function exportPreview(){
  const content=exportContent(l);
  return '<h2>'+esc(content.title)+'</h2><p>'+esc(content.subtitle)+'</p><ul id="exportLive">'+exportRows(content)+'</ul>'+
  '<label><input type="checkbox" data-export-fio '+(exportWithFio?'checked':'')+'> Включить фамилию и отчество</label>'+
- (exportWithFio&&!familyInvite?'<details><summary>Изменить ФИО для этого файла</summary><form id="exportFioForm">'+fioFields({...exportFio??l.fio,show:true})+'</form></details>':'')+exportControls()+(s.account?button('Копировать в личный проект','copyList'):'')+button(familyInvite?'К голосованию':inviteRoute==='pair'?'К парному подбору':'К спискам',familyInvite?'family':inviteRoute==='pair'?'returnPair':'tab1');
+ (exportWithFio&&!familyInvite&&!(exportOrigin?.page==='Семья'&&familyRole!==0)?'<details><summary>Изменить ФИО для этого файла</summary><form id="exportFioForm">'+fioFields({...exportFio??l.fio,show:true},candidatesGender(l.ids))+'</form></details>':'')+exportControls()+(s.account&&!familyInvite&&!(exportOrigin?.page==='Семья'&&familyRole!==0)?button('Копировать в другой список','copyList'):'')+button('Назад','exportBack');
 }
 function together(){
  return '<h2>Совместный подбор</h2>'+button('Парный подбор','startPair',!p())+button('Семейное голосование','startFamily',!p())+
@@ -485,7 +584,11 @@ function account(){
  '<form id="authForm"><label>Email <input name="contact" type="email" required autocomplete="email"></label><button>Получить код</button></form>')+
  button(existing?'Создать аккаунт':'У меня уже есть аккаунт',existing?'register':'login')+button('Назад','cancelAuth');
 }
-function openAuth(mode,origin=page){
+function openAuth(mode,origin=page,intent){
+ if(page!=='Вход'){
+  s.pending=intent;
+  delete s.authList;
+ }
  s.authMode=mode;s.authOrigin=origin;s.codeSent=false;if(origin==='Списки'&&activeList)s.authList=activeList;
  track(mode==='login'?'sign_in_start':'registration_start',{source:origin,entry:s.entryId});
  change('Вход');
@@ -498,8 +601,8 @@ function identity(edit){
 function guestForm(){
  const x=family(), inviter=x.inviter??'Демо-организатор';
  if(x.started||x.closed||x.removed[familyRole])return '<h2>Присоединение недоступно</h2><p>Голосование уже началось или приглашение больше не действует.</p>';
- return '<h2>Приглашение на семейное голосование</h2><p>Вас приглашает '+esc(inviter)+'. В голосовании '+countNames(x.ids.length)+'. Регистрация и установка приложения не нужны.</p>'+
- (x.anonymous?'<p>'+anonymityNotice+'</p>':'')+'<p>'+(x.anonymous?'Голосование анонимное. ':'Голосование открытое. ')+({host:'Итоги увидит организатор.',parents:'Итоги увидят родители.',all:'Итоги увидят все участники комнаты.'})[x.access]+'</p>'+
+ return '<h2>Приглашение на семейное голосование</h2>'+(x.guestDemo?'<p>Открыта отдельная учебная комната с двумя именами.</p>':'')+'<p>Вас приглашает '+esc(inviter)+'. В голосовании '+countNames(x.ids.length)+'. Регистрация и установка приложения не нужны.</p>'+
+ (x.anonymous?'<p>'+guestAnonymity+'</p>':'')+'<p>'+(x.anonymous?'Голосование анонимное. ':'Голосование открытое. ')+({host:'Итоги увидит организатор.',parents:'Итоги увидят родители.',all:'Итоги увидят все участники комнаты.'})[x.access]+'</p>'+
  '<form id="guestForm"><label>Ваше имя <input name="name" autocomplete="given-name" maxlength="100" required></label>'+relationField(familyRelations.includes(params.get('relation'))?params.get('relation'):'')+'<button>Присоединиться к комнате</button></form>'+(familyInvite?'':button('Назад','family'));
 }
 function completeAuth(){
@@ -527,11 +630,13 @@ function commitImport(policy){
  }else{
   const target=accounts[dest];s.ix=dest;
   target.own.push(...source.own);target.favorites=unique([...(target.favorites??[]),...(source.favorites??[])]);
+  const listOffset=target.lists.length;
   for(const l of source.lists){
    let title=l.title,i=2;
    while(target.lists.some(x=>x.title===title))title=l.title+' ('+i+++')';
    target.lists.push({...l,title});
   }
+  if(/^l\d+$/.test(s.pending?.sourceList))s.pending.sourceList='l'+(listOffset+Number(s.pending.sourceList.slice(1)));
   if(mode==='separate'){
    target.soloHistory=[{title:'Предыдущий подбор',ratings:{...target.ratings}}];
    target.ratings={...source.ratings};target.filter={...source.filter};target.soloFio=source.soloFio;target.at=source.at??cursor;target.deferred=structuredClone(source.deferred??{});target.review=structuredClone(source.review??{});target.ratingOrigins=structuredClone(source.ratingOrigins??{});
@@ -547,7 +652,13 @@ function finishAuth(){
  const registered=s.authMode!=='login';
  if(registered&&!s.account)track('registration_complete',{source:s.authOrigin,entry:s.entryId,evaluated:Object.keys(p()?.ratings??{}).length,saved:favorite().length});
  s.account=true;s.codeSent=false;
- if(s.pending){const action=s.pending;delete s.pending;if(action==='together')change('Совместный подбор');else{activeList=s.authList;start(action)}delete s.authList;return}
+ if(s.pending){
+  const intent=s.pending;delete s.pending;
+  delete s.authList;
+  if(intent==='together')change('Совместный подбор');
+  else start(intent.action,intent.sourceList);
+  return;
+ }
  if(s.pairAuth){delete s.pairAuth;pair().guestPartner=false;pair().participantId??=token();if(pair().recovery)pair().recovery.status='revoked';revealedRecovery='';transferPhase=0;pair().partnerName=s.profileName;pairPanel='cards';change('Пара');return}
  if(inviteRoute==='pair'){openInvite('pair');return}
  page=s.authOrigin==='Списки'?'Списки':'Подбор';if(page==='Списки')activeList=s.authList;delete s.authList;notify('Подбор и список доступны в аккаунте.');
@@ -577,9 +688,9 @@ function projectOverview(){
  const x=p();if(!x)return projects();
  const key=projectKey(x), rated=Object.keys(x.ratings).length;
  return '<h2>'+esc(x.name)+'</h2><p>Пол ребёнка: '+sex(x.childSex??'all')+'</p>'+
- '<form id="projectSettings"><label>Название проекта <input name="title" value="'+esc(x.name)+'" required></label><label>Пол ребёнка <select name="childSex">'+['all','f','m'].map(k=>option(k,sex(k),x.childSex??'all')).join('')+'</select></label>'+fioFields(x.soloFio)+'<button>Сохранить настройки проекта</button></form>'+
+ '<form id="projectSettings"><label>Название проекта <input name="title" value="'+esc(x.name)+'" required></label><label>Пол ребёнка <select name="childSex">'+['all','f','m'].map(k=>option(k,sex(k),x.childSex??'all')).join('')+'</select></label>'+fioFields(x.soloFio,x.childSex??'all',true)+'<button>Сохранить настройки проекта</button></form>'+
  '<h3>Самостоятельный подбор</h3><p>Оценено: '+countNames(rated)+'</p>'+button(rated?'Продолжить подбор':'Начать подбор','tab0')+button('Изменить фильтры','filters')+
- '<h3>Личные списки и избранное</h3><p>Списков: '+x.lists.length+' · в избранном: '+favorite().length+'</p>'+button('Открыть списки или создать список','tab1')+
+ '<h3>Личные списки и избранное</h3><p>Списков: '+x.lists.length+' · в избранном: '+favorite().length+'</p>'+button('Списки','tab1')+
  '<h3>Результаты подбора</h3>'+cards(positives())+
  '<h3>Связанные совместные подборы</h3>'+s.pairs.map((y,i)=>y.projectKey===key?button(y.titles[0]+' · '+(y.done.every(Boolean)?'Завершён':'В процессе'),'pair'+i):'').join('')+
  s.families.map((y,i)=>y.projectKey===key?button('Голосование '+(i+1)+' · '+(y.closed?'Завершено':y.started?'В процессе':'Ожидание'),'family'+i):'').join('');
@@ -612,15 +723,19 @@ function events(){
 function draftIds(){
  return draft.source==='list'?(listByKey(draft.list)?.ids??[]):catalog(draft.filter).map(n=>n.id);
 }
+function draftGender(){
+ return draft.source==='catalog'?(draft.filter.g??'all'):candidatesGender(draftIds(),draft.filter.g);
+}
 function pairSetup(){
  const familyMode=draft.mode==='startFamily', ids=draftIds();
  if(draft.pick)return '<h2>Выберите список</h2>'+button('Назад','cancelSource')+
- listSources().filter(x=>x.ids.length).map(x=>button(x.title+' · '+countNames(x.ids.length),'source_'+x.key)).join('');
+ listSources().map(x=>button(x.title+' · '+countNames(x.ids.length),'source_'+x.key)).join('');
  return '<h2>'+(familyMode?'Настройка семейного голосования':'Настройка парного подбора')+'</h2>'+
  '<p>Источник: '+esc(draft.source==='list'?(listByKey(draft.list)?.title??'Выберите список'):'Каталог с фильтрами')+' · '+countNames(ids.length)+'</p>'+
  button('Каталог с фильтрами','roomFilters')+button('Выбрать список','chooseSource')+
+ (draft.source==='list'&&!ids.length?'<p>В списке пока нет имён.</p>'+button('Добавить имена в список','fillSource'):'')+
  (familyMode?'<details><summary>Посмотреть кандидатов</summary>'+cards(ids)+'</details>':'<p>Оба родителя оценивают один набор. После первой оценки он фиксируется.</p>')+
- '<form id="pairCreate"><label>Название <input name="title" value="'+esc(draft.edit===undefined?(familyMode?'Семейное голосование':'Парный подбор'):s.pairs[draft.edit].titles[0])+'" required></label>'+fioFields(p().soloFio)+
+ '<form id="pairCreate"><label>Название <input name="title" value="'+esc(draft.edit===undefined?(familyMode?'Семейное голосование':'Парный подбор'):s.pairs[draft.edit].titles[0])+'" required></label>'+fioFields(draft.edit===undefined?p().soloFio:s.pairs[draft.edit].fio[0],draftGender(),true)+
  (familyMode?'<label>Кто видит итоги <select name="access"><option value="parents">Оба родителя</option><option value="host">Только организатор</option><option value="all">Все участники</option></select></label><label>Вес голосов <select name="priority"><option value="equal">Равный вес</option><option value="priority">Приоритет родителей</option></select></label><label>Приватность <select name="privacy"><option value="anonymous">Анонимно</option><option value="open">Открыто</option></select></label><p>'+anonymityNotice+'</p><label><input type="checkbox" name="shareFio"> Показывать ФИО гостям</label>':'')+
  '<button '+(!ids.length?'disabled':'')+'>'+(familyMode?'Подтвердить параметры и открыть зал ожидания':draft.edit!==undefined?'Обновить выборку':'Создать подбор')+'</button></form>';
 }
@@ -629,18 +744,19 @@ function pairView(){
  const done=ids.every(k=>k in votes);
  const guest=role===1&&(inviteRoute==='pair'||x.guestPartner);
  if(role===1&&x.demoAccess===false)return '<h2>Доступ к участию завершён</h2>'+button('Восстановить гостевой доступ','recoverPair');
- const authActions=guest&&x.guestPartner?'<p>Прогресс сохраняется в этой вкладке.</p>'+button('Сохранить прогресс в бесплатном аккаунте','pairRegister')+button('Войти в аккаунт','pairLogin')+button('Код восстановления и перенос','guestAccess'):'';
- const header=authActions+'<h2>'+esc(x.titles[role])+'</h2>'+button('О подборе','pairInfo')+button(x.at?.[role]?'Продолжить подбор':'Начать подбор','pairCards')+button('Результаты','pairResults')+
- (inviteRoute==='pair'?'':'<details class="demo"><summary>Управление прототипом</summary>'+(!x.joined?button('Открыть демо второго родителя','invite')+' <a href="?invite=pair">Тестовая ссылка</a>':'')+button('Переключить демо-роль','role',!x.joined)+'</details>');
+ const authActions=guest&&x.guestPartner?'<p>Прогресс сохраняется в этой вкладке.</p>'+button('Сохранить прогресс','pairRegister')+button('Войти в аккаунт','pairLogin')+button('Восстановить гостевой доступ','guestAccess'):'';
+ const header=authActions+'<h2>'+esc(x.titles[role])+'</h2>'+button('О подборе','pairInfo')+(x.done[role]?'':button(x.at?.[role]?'Продолжить подбор':'Начать подбор','pairCards'))+button('Результаты','pairResults')+
+ (inviteRoute==='pair'?'':'<details class="demo"><summary>Управление прототипом</summary>'+(!x.joined?button('Открыть демо второго родителя','invite'):'')+button('Переключить демо-роль','role',!x.joined)+'</details>');
+ if(pairPanel==='mine')return header+'<h3>Мои оценки</h3>'+ids.filter(id=>id in votes).map(id=>'<p>'+esc(name(id))+' · '+esc(voteLabel(votes[id]))+'</p>').join('');
  if(pairPanel==='results')return header+'<h3>'+(x.done.every(Boolean)?'Совместный список завершён':'Предварительные совпадения')+'</h3>'+
- (n.length?n.map(k=>'<p>'+esc(name(k))+' · '+(superMatch(x,k)?'Супермэтч':'Мэтч')+' '+button('Убрать совпадение','remove'+k)+'</p>').join(''):'<p>Совпадений пока нет.</p>')+(n.length?button('Экспорт совпадений','preview_p'+pairIndex)+(s.account?button('Копировать имена в проект','copyPairDirect'):''):'')+button('Просмотреть мои оценки','pairReview')+(inviteRoute==='pair'&&!s.account?'':button('К совместным подборам','tab2'));
+ (n.length?n.map(k=>'<p>'+esc(name(k))+' · '+(superMatch(x,k)?'Супермэтч':'Мэтч')+' '+''+'</p>').join(''):'<p>Совпадений пока нет.</p>')+(n.length?button('Экспорт совпадений','preview_p'+pairIndex)+(s.account?button('Копировать имена в проект','copyPairDirect'):''):'')+button('Просмотреть мои оценки','pairReview')+button('Изменить мои оценки','pairEdit')+(inviteRoute==='pair'&&!s.account?'':button('К совместным подборам','tab2'));
  if(pairPanel==='info')return header+'<p>Создал(а): '+esc(x.inviter??'Демо-инициатор')+' · Источник: '+esc(x.source??'Тестовый список')+'</p>'+(role===0&&!x.joined?'<p><a href="'+esc(roomLink('pair',x))+'">Приглашение партнёру для этой вкладки</a></p>'+button('Копировать приглашение','sharePair'):'')+'<p>Общий набор имён для обоих родителей. Выборка фиксируется после первой оценки. Локальная ссылка работает в этой вкладке. Для отдельного теста используйте тестовую ссылку из меню прототипа.</p><p>'+countNames(ids.length)+' · '+(role?'Второй родитель':'Инициатор')+'</p><p>Ваш прогресс '+Object.keys(votes).length+'/'+ids.length+' · Партнёр '+Object.keys(x.votes[1-role]).length+'/'+ids.length+'</p>'+
- (role===0&&p()&&!x.fixed&&!x.votes.some(v=>Object.keys(v).length)?button('Изменить общую выборку','editPairDraft'):'')+'<form id="pairSettings"><label>Моё название <input name="title" value="'+esc(x.titles[role])+'" required></label>'+fioFields(x.fio[role])+'<button>Сохранить</button></form>'+
+ (role===0&&p()&&!x.fixed&&!x.votes.some(v=>Object.keys(v).length)?button('Изменить общую выборку','editPairDraft'):'')+'<form id="pairSettings"><label>Моё название <input name="title" value="'+esc(x.titles[role])+'" required></label>'+fioFields(x.fio[role],x.fioGender??candidatesGender(ids))+'<button>Сохранить</button></form>'+
  '';
  if(x.done[role]&&!id)return header+'<p>Ваш подбор завершён. '+(x.done.every(Boolean)?'Итоги готовы.':'Ожидаем завершения партнёра.')+'</p>'+button('Просмотреть свои оценки','pairReview');
  return header+button(x.grouping?.[role]===false?'Включить группировку':'Оценивать отдельно','pairGroup')+
  (id?nameCard(id,x.fio[role])+previous(votes,id)+groupOptions(id,ids,votes,x.grouping?.[role]!==false,'edit')+choices()+button(skipLabel(id,ids,x.grouping?.[role]!==false),'skip'):done?'<p>Вы оценили все имена.</p>':'<p>Вернитесь к карточкам без оценки.</p>')+
- navCards(pairAt,ids.length)+(done?button('Подтвердить завершение','complete',x.done[role]):!id?button('Вернуться к отложенным','deferredPass'):'');
+ navCards(pairAt,ids.length)+(done?button('Завершить голосование','complete',x.done[role]):!id?button('Вернуться к отложенным','deferredPass'):'');
 }
 
 function speak(id){
@@ -671,14 +787,14 @@ function participantLabel(x,i){
  return x.guests?.[i]?.name??(i===0?(x.inviter??'Организатор'):i===1?'Второй родитель':'Родственник '+(i-1));
 }
 function participantRoster(x){
- return '<ul>'+x.joined.map((j,i)=>'<li>'+esc(participantLabel(x,i))+' · '+esc((i===0?x.organizerRelation:x.guests?.[i]?.relation)??'')+' '+(i===0?'организатор':i===1?'второй родитель':'гость')+' · '+(x.removed[i]?'исключён':!j?'приглашён':x.sent[i]?'бюллетень отправлен':'в комнате')+
+ return '<ul>'+x.joined.map((j,i)=>'<li>'+esc(participantLabel(x,i))+' · '+((i===0?x.organizerRelation:x.guests?.[i]?.relation)?esc((i===0?x.organizerRelation:x.guests[i].relation).toLowerCase())+' · ':'')+(i===0?'организатор':i===1?'второй родитель':'гость')+' · '+(x.removed[i]?'исключён':!j?'приглашён':x.sent[i]?'бюллетень отправлен':'в комнате')+
  (familyRole===0&&i!==0&&j&&!x.removed[i]&&!x.closed?button('Исключить','exclude'+i):'')+'</li>').join('')+'</ul>';
 }
 function familyView(){
  const x=family(),host=familyRole===0, votes=x.ballots[familyRole], admitted=x.joined[familyRole]&&!x.removed[familyRole], sent=x.sent[familyRole],
  q=deferFor(x,familyRole),id=cardId(x.ids,votes,familyAt,q), full=x.ids.every(k=>k in votes);
  const access={host:'Только организатор',parents:'Оба родителя',all:'Все участники'};
- const demo=familyInvite?'':'<details class="demo"><summary>Управление прототипом</summary>'+x.joined.map((_,i)=>button(participantLabel(x,i),'familyRole'+i,i===familyRole)).join('')+' <a href="?invite=family">Тестовая ссылка гостя</a> <a href="?invite=parent">Тестовая ссылка второго родителя</a></details>';
+ const demo=familyInvite?'':'<details class="demo"><summary>Управление прототипом</summary>'+x.joined.map((_,i)=>button(participantLabel(x,i),'familyRole'+i,i===familyRole)).join('')+'</details>';
  const header='<h2>'+esc(x.title??'Семейное голосование')+'</h2>'+demo;
  if(x.removed[familyRole]||(!admitted&&x.started))return header+'<p>Присоединение к этому голосованию недоступно.</p>';
  if(familyPanel==='votes'&&sent&&admitted)return header+'<h3>Мои голоса</h3>'+x.ids.map(k=>'<p>'+esc(name(k))+' · '+voteLabel(votes[k])+'</p>').join('')+button('В комнату','familyRoom');
@@ -694,10 +810,10 @@ function familyView(){
   return rr.length?'<h4>'+sex(g)+'</h4>'+rr.map((y,i)=>{if(i&&y.points!==rr[i-1].points)place=i+1;return '<p>'+place+' · '+esc(name(y.id))+' · Дизлайки: '+y.count[0]+', лайки: '+y.count[1]+', суперлайки: '+y.count[2]+(y.warning?' · Есть отрицательная оценка родителя':'')+'</p>'+(!x.anonymous?'<p>'+x.ballots.flatMap((b,k)=>x.joined[k]&&x.sent[k]&&!x.removed[k]?[esc(participantLabel(x,k))+': '+voteLabel(b[y.id])]:[]).join(' · ')+'</p>':'')}).join(''):'';
  }).join(''):'';
  return header+'<p>Кто видит итоги: '+access[x.access]+' · '+(x.priority?'Приоритет родителей':'Равный вес')+' · '+(x.anonymous?'Анонимно':'Открыто')+'</p>'+
- (x.closed?(canSeeResults(x,familyRole)?'<h3>Результаты голосования</h3><p>Учитываются сила предпочтений, доля положительных оценок и бонус за единогласие.</p>'+(rows||'<p>Голоса не получены.</p>')+button('Экспорт итогов','preview_f'+familyIndex,!rows):'<p>Доступ к результатам ограничен.</p>'):
- !x.started?'<h3>Зал ожидания</h3>'+(x.anonymous&&!host?'<p>'+anonymityNotice+'</p>':'')+participantRoster(x)+(admitted?'':button('Представиться','guestJoin'))+
+ (x.closed?'<p>Голосование завершено. Спасибо за участие! Страницу можно закрыть.</p>'+(canSeeResults(x,familyRole)?'<h3>Результаты голосования</h3><p>Учитываются сила предпочтений, доля положительных оценок и бонус за единогласие.</p>'+(rows||'<p>Голоса не получены.</p>')+button('Экспорт итогов','preview_f'+familyIndex,!rows):'<p>Доступ к результатам ограничен.</p>'):
+ !x.started?'<h3>Зал ожидания</h3>'+(x.anonymous&&!host?'<p>'+guestAnonymity+'</p>':'')+participantRoster(x)+(admitted?'':button('Представиться','guestJoin'))+
  (host?'<p><a href="'+esc(roomLink('parent',x))+'">Приглашение второго родителя</a> · <a href="'+esc(roomLink('family',x))+'">Приглашение родственника</a></p>'+button('Добавить демо-родственника','addRelative')+button('Начать голосование','familyStart'):familyInvite&&x.guestDemo&&admitted?button('Демо: дождаться начала','guestDemoStart'):''):
- '<h3>Голосование идёт</h3>'+(x.anonymous&&!sent?'<p>'+anonymityNotice+'</p>':'')+participantRoster(x)+(sent?'':button('Оценивать имена','familyCards'))+
+ '<h3>Голосование идёт</h3>'+(x.anonymous&&!sent?'<p>'+guestAnonymity+'</p>':'')+participantRoster(x)+(sent?'':button('Оценивать имена','familyCards'))+
  (host?button('Завершить общее голосование','close')+button('Перезапустить','restart'):'')+
  '')+(sent&&admitted?'<p>Ваш бюллетень учтён.</p>'+button('Посмотреть мои голоса','myVotes'):'');
 }
@@ -738,10 +854,10 @@ document.addEventListener('submit',e=>{
     const index=s.pairs.findIndex(x=>x.guestPartner&&x.recovery?.status==='active'&&x.recovery.expiresAt>Date.now()&&x.recovery.digest===digest);
     if(index<0){notify(recoveryMessage);return}
     const room=s.pairs[index];room.recovery.status='used';room.demoAccess=true;role=1;pairIndex=index;pairAt=room.at?.[1]??0;pairPanel='cards';
-    change('Пара');notify('Демо-доступ восстановлен. Оценки на месте. Сохраните новый код.');
+    change('Доступ восстановлен');
    });break;
   }
-  case 'quickSetup':x.childSex=d.g;x.filter.g=d.g;x.soloFio=fioFrom(d);if(x.name==='Первый проект')x.name=d.g==='f'?'Имя для девочки':d.g==='m'?'Имя для мальчика':'Имя для ребёнка';cursor=0;change('Подбор');break;
+  case 'quickSetup':x.childSex=d.g;x.filter.g=d.g;x.soloFio=fioFrom(d,x.soloFio);if(x.name==='Первый проект')x.name=d.g==='f'?'Имя для девочки':d.g==='m'?'Имя для мальчика':'Имя для ребёнка';cursor=0;change('Подбор');break;
   case 'newListForm':x.lists.push({title:uniqueTitle(x,d.title.trim()||'Мой список'),ids:[]});activeList='l'+(x.lists.length-1);render();break;
   case 'saveResultList':{const ids=listByKey(activeList)?.ids??[];if(ids.length){x.lists.push({title:uniqueTitle(x,d.title.trim()||'Имя для ребёнка'),ids:[...ids]});activeList='l'+(x.lists.length-1);notify('Список сохранён.')}break}
   case 'batchForm':applyBatch(d);break;
@@ -761,16 +877,21 @@ document.addEventListener('submit',e=>{
    change('Семья');break;
   }
   case 'codeForm':if(d.code.trim()==='123456')completeAuth();else notify('Код не подошёл. Введите тестовый код 123456.');break;
-  case 'soloFio':x.soloFio=fioFrom(d);notify('ФИО сохранено для просмотра.');break;
+  case 'soloFio':x.soloFio=fioFrom(d,x.soloFio);notify('ФИО сохранено для просмотра.');break;
   case 'filtersForm':{
    const next={g:d.g,q:d.q,...Object.fromEntries(Object.keys(facets).map(k=>[k,data.getAll(k)])),top:!!d.top,pool:!!d.pool,extended:!!d.extended};
    next.letter=unique([...next.letter,...((d.letters??'').toUpperCase().match(/[А-ЯЁ]/g)??[])]);
-   if(filterOrigin==='Настройка'){draft.filter=next;draft.source='catalog';change('Настройка');break}
-   x.filter=next;x.grouping=!!d.grouping;again(x,'solo');cursor=0;x.at=0;change(filterOrigin);break;
+   if(filterOrigin==='Настройка'){draft.filter=next;draft.source='catalog';appliedFilterDraft=structuredClone(draft);backTo('Настройка');break}
+   x.filter=next;x.grouping=!!d.grouping;again(x,'solo');cursor=0;x.at=0;backTo(filterOrigin);break;
   }
   case 'listForm':if(!pickedIds().length){notify('Сначала отметьте имена.');break}x.lists.push({title:d.title,ids:pickedIds()});selection.clear();notify('Новый список сохранён.');break;
-  case 'ownForm':if(!d.name.trim())break;{const id='own'+(crypto.randomUUID?.()??Date.now()), existing=x.own.find(n=>norm(n.n)===norm(d.name)&&n.g===d.g);if(existing){notify('Это своё имя уже сохранено.');break}x.own.push({id,n:d.name.trim(),g:d.g});if(/^l\d+$/.test(activeList))x.lists[Number(activeList.slice(1))].ids.push(id);else{x.lists.push({title:uniqueTitle(x,'Собственные имена'),ids:[id]});activeList='l'+(x.lists.length-1)}notify('Имя сохранено.');break}
-  case 'projectSettings':x.name=d.title.trim()||x.name;x.childSex=d.childSex;x.soloFio=fioFrom(d);notify('Настройки проекта сохранены.');break;
+  case 'ownForm':{
+   const entered=d.name.trim();if(!entered)break;
+   let item=x.own.find(n=>norm(n.n)===norm(entered)&&n.g===d.g);
+   if(!item){item={id:'own'+(crypto.randomUUID?.()??Date.now()+Math.random()),n:entered,g:d.g};x.own.push(item)}
+   addNameToList(item.id);break;
+  }
+  case 'projectSettings':x.name=d.title.trim()||x.name;x.childSex=d.childSex;x.soloFio=fioFrom(d,x.soloFio);notify('Настройки проекта сохранены.');break;
   case 'projectForm':{
    if(!d.title.trim())break;
    s.projects.push(fresh(d.title.trim()));s.ix=s.projects.length-1;reviewed=false;cursor=0;soloLast=null;
@@ -784,19 +905,20 @@ document.addEventListener('submit',e=>{
    if(draft.edit!==undefined){
     const room=s.pairs[draft.edit];
     if(room.fixed||room.votes.some(v=>Object.keys(v).length))break;
-    Object.assign(room,{ids,source,sourceKey:draft.list,sourceFilter:draft.filter,at:{},review:{},deferred:{}});
+    Object.assign(room,{ids,source,fioGender:draftGender(),sourceKey:draft.source==='list'?draft.list:undefined,sourceFilter:draft.filter,at:{},review:{},deferred:{}});
+    room.fio[0]=fioFrom(d,room.fio[0]);
     pairAt=0;pairPanel='info';change('Пара');break;
    }
-   const common={ids,source,projectKey:projectKey(x),key:crypto.randomUUID?.()??String(Date.now()),inviter:s.profileName??'Организатор'};
+   const common={ids,source,fioGender:draftGender(),projectKey:projectKey(x),key:crypto.randomUUID?.()??String(Date.now()),inviter:s.profileName??'Организатор'};
    if(draft.mode==='startFamily'){
-    s.families.push({...common,title:d.title,organizerRelation:x.relation,fio:fioFrom(d),access:d.access,anonymous:d.privacy==='anonymous',priority:d.priority==='priority',shareFio:!!d.shareFio,started:false,closed:false,joined:[true,false,false],removed:[false,false,false],ballots:[{},{},{}],sent:[false,false,false]});
+    s.families.push({...common,title:d.title,organizerRelation:x.relation,fio:fioFrom(d,x.soloFio),access:d.access,anonymous:d.privacy==='anonymous',priority:d.priority==='priority',shareFio:!!d.shareFio,started:false,closed:false,joined:[true,false,false],removed:[false,false,false],ballots:[{},{},{}],sent:[false,false,false]});
     familyIndex=s.families.length-1;familyRole=0;familyPanel='room';familyAt=0;change('Семья');break;
    }
    track('pair_created',{entry:s.entryId});
-   s.pairs.push({...common,sourceKey:draft.list,sourceFilter:draft.filter,titles:[d.title,d.title],fio:[fioFrom(d),blankFio()],votes:[{},{}],done:[false,false],joined:false});
+   s.pairs.push({...common,sourceKey:draft.source==='list'?draft.list:undefined,sourceFilter:draft.filter,titles:[d.title,d.title],fio:[fioFrom(d,x.soloFio),blankFio()],votes:[{},{}],done:[false,false],joined:false});
    pairIndex=s.pairs.length-1;role=0;pairUndo=null;pairAt=0;pairPanel='info';change('Пара');break;
   }
-  case 'pairSettings':pair().titles[role]=d.title;pair().fio[role]=fioFrom(d);notify('Личные параметры сохранены.');break;
+  case 'pairSettings':pair().titles[role]=d.title;pair().fio[role]=fioFrom(d,pair().fio[role]);notify('Личные параметры сохранены.');break;
   
  }
 });
@@ -804,7 +926,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('button')?.dataset.action;if(!a)return;
  notice='';
  if(familyInvite&&/^tab[0-2]$/.test(a))return;
- if(a==='tab2'&&!s.account){s.pending='together';openAuth('register',page);return}
+ if(a==='tab2'&&!s.account){openAuth('register',page,'together');return}
  if(/^tab[0-2]$/.test(a)){selection.clear();selecting=false;change(['Подбор','Списки','Совместный подбор'][+a.at(-1)]);return}
  if(/^project\d+$/.test(a)){s.ix=+a.slice(7);selection.clear();reviewed=false;cursor=p()?.at??0;soloLast=null;change('Обзор');return}
  if(/^deleteProject\d+$/.test(a)){deleteProject(+a.slice(13));return}
@@ -823,20 +945,27 @@ document.addEventListener('click',e=>{
  if(a.startsWith('pick_')){const [key,g]=a.slice(5).split('_'),list=listByKey(key);for(const id of list?.ids??[])if(!g||all().find(n=>n.id===id)?.g===g)selection.add(key+':'+id);render();return}
  if(a.startsWith('speak_')){speak(a.slice(6));return}
 
- if(a.startsWith('remove')){if(confirm('Ваша оценка станет отрицательной, совпадение исчезнет. Продолжить?')){recordVote(ratingContext(),a.slice(6),0);render()}return}
 
+ if(a.startsWith('catalogAdd_')){
+  const id=a.slice(11);
+  if(page==='Списки'&&p()&&names.some(n=>n.id===id))addNameToList(id);
+  return;
+ }
+ if(a==='fillSource'&&draft?.list){activeList=draft.list;change('Списки');el('ownForm')?.closest('details')?.setAttribute('open','');return}
  if(a.startsWith('source_')){draft.source='list';draft.list=a.slice(7);draft.pick=false;render();return}
  if(a.startsWith('openList_')){activeList=a.slice(9);selecting=false;selection.clear();render();return}
- if(a.startsWith('preview_')){exportKey=a.slice(8);exportWithFio=false;exportFio=undefined;change('Экспорт');return}
+ if(a.startsWith('preview_')){if(!listByKey(a.slice(8)))return;exportOrigin={page,list:activeList};exportKey=a.slice(8);exportWithFio=false;exportFio=undefined;change('Экспорт');return}
  if(/^export_(copy|png|pdf|docx)$/.test(a)){exportList(a.slice(7));return}
  switch(a){
-  case 'chooseSource':draft.pick=true;render();break;
-  case 'cancelSource':draft.pick=false;render();break;
+  case 'exportBack':if(exportOrigin)backTo(exportOrigin.page);break;
+  case 'chooseSource':draft.formFields=Object.fromEntries(new FormData(el('pairCreate')));
+   history.replaceState({[navigationKey]:{context:route(),depth:history.state[navigationKey].depth}},'');draft.pick=true;render();break;
+  case 'cancelSource':backTo('Настройка');break;
   case 'roomFilters':openFilters();break;
   case 'listIndex':activeList=undefined;selection.clear();selecting=false;batchOp=undefined;render();break;
-  case 'soloResults':change('Списки');activeList='res';render();break;
+  case 'soloResults':activeList='res';change('Списки');break;
   case 'copyPairDirect':exportKey='p'+pairIndex;
-  case 'copyList':{const list=listByKey(exportKey);if(!list||!s.account)break;change('Списки');activeList=list.key;for(const id of list.ids)selection.add(list.key+':'+id);batchOp='copy';selecting=true;render();break}
+  case 'copyList':{const list=listByKey(exportKey);if(!list||!s.account||familyInvite||(exportOrigin?.page==='Семья'&&familyRole!==0))break;change('Списки');activeList=list.key;for(const id of list.ids)selection.add(list.key+':'+id);batchOp='copy';selecting=true;render();break}
   case 'batchCopy':case 'batchMove':batchOp=a.slice(5).toLowerCase();render();break;
   case 'batchDelete':applyBatch({op:'delete'});break;
   case 'editPairDraft':{
@@ -844,10 +973,11 @@ document.addEventListener('click',e=>{
    if(role!==0||x.fixed||x.votes.some(v=>Object.keys(v).length))break;
    draft={mode:'startPair',edit:pairIndex,source:x.sourceKey?'list':'catalog',list:x.sourceKey,filter:structuredClone(x.sourceFilter??p().filter)};change('Настройка');break;
   }
-  case 'pairReview':{const x=pair();pairAt=x.ids.length*2;pairPanel='cards';if(x.ids.length)pairAt=rewind(x,role,x.ids,pairAt);render();break}
-  case 'pairInfo':pairPanel='info';render();break;
-  case 'pairCards':pairPanel='cards';render();break;
-  case 'pairResults':pairPanel='results';render();break;
+  case 'pairReview':navigatePairPanel('mine');break;
+  case 'pairEdit':{const x=pair();pairAt=x.ids.length*2;pairPanel='cards';if(x.ids.length)pairAt=rewind(x,role,x.ids,pairAt);render();break}
+  case 'pairInfo':navigatePairPanel('info');break;
+  case 'pairCards':navigatePairPanel('cards');break;
+  case 'pairResults':navigatePairPanel('results');break;
   case 'returnPair':revealedRecovery='';transferPhase=0;change('Пара');break;
   case 'familyRoom':familyPanel='room';render();break;
   case 'familyCards':familyAt=family().at?.[familyRole]??0;familyPanel='cards';render();break;
@@ -869,8 +999,8 @@ document.addEventListener('click',e=>{
    const url=new URL(roomLink('pair',pair()),location.href).href;
    Promise.resolve(navigator.clipboard?.writeText?.(url)).then(()=>notify('Приглашение для этой вкладки: '+url),()=>notify(url));break;
   }
-  case 'recoverPair':revealedRecovery='';change('Восстановление');break;
-  case 'recoveryExit':change('Старт');break;
+  case 'recoverPair':recoveryOrigin=page;revealedRecovery='';change('Восстановление');break;
+  case 'recoveryExit':change(recoveryOrigin);break;
   case 'guestAccess':if(canManagePair()){revealedRecovery='';transferPhase=0;change('Гостевой доступ')}break;
   case 'issueRecovery':{
    if(!canManagePair()||!crypto.subtle||!confirm('Подтвердите владение этой демо-сессией. Предыдущий код станет недействительным.'))break;
@@ -893,17 +1023,17 @@ document.addEventListener('click',e=>{
   case 'register':if(page==='Старт')track('entry_choice',{choice:'register',entry:s.entryId});openAuth('register',page==='Вход'?s.authOrigin:page);break;
   case 'login':if(page==='Старт')track('entry_choice',{choice:'login',entry:s.entryId});openAuth('login',page==='Вход'?s.authOrigin:page);break;
   case 'importFailure':notify('Перенос прервался. Исходные оценки сохранены. Повторите подтверждение.');break;
-  case 'cancelImport':importDraft=null;change(s.authOrigin==='Списки'?'Списки':'Подбор');break;
+  case 'cancelImport':importDraft=null;delete s.pending;activeList=s.authList;delete s.authList;change(s.authOrigin==='Списки'?'Списки':'Подбор');break;
   case 'resendAuth':notify('Новый демонстрационный код: 123456.');break;
   case 'editAuth':s.codeSent=false;render();break;
-  case 'cancelAuth':delete s.pending;if(s.pairAuth){delete s.pairAuth;change('Пара');break}change(s.authOrigin==='Старт'?'Старт':s.authOrigin==='Списки'?'Списки':'Подбор');break;
+  case 'cancelAuth':delete s.pending;if(s.pairAuth){delete s.pairAuth;change('Пара');break}activeList=s.authList;delete s.authList;change(s.authOrigin==='Старт'?'Старт':s.authOrigin==='Списки'?'Списки':'Подбор');break;
   case 'selectMode':selecting=!selecting;selection.clear();batchOp=undefined;render();break;
   case 'groupToggle':p().grouping=p().grouping===false;render();break;
   case 'pairGroup':{const x=pair();x.grouping??=[true,true];x.grouping[role]=!x.grouping[role];render();break}
   case 'resetFilters':{const f={...fresh('').filter,g:el('filtersForm').elements.g.value};if(filterOrigin==='Настройка')draft.filter=f;else p().filter=f;render();break}
 
   case 'filters':openFilters();break;
-  case 'filtersBack':change(filterOrigin);break;
+  case 'filtersBack':backTo(filterOrigin);break;
   case 'review':reviewed=!reviewed;cursor=0;render();break;
   case 'next':cursor++;render();break;
   case 'projects':change('Проекты');break;
@@ -918,7 +1048,9 @@ document.addEventListener('click',e=>{
   case 'guestJoin':change('Приглашение');break;
   case 'familyStart':familyUndo=null;family().started=true;familyPanel='room';render();break;
   case 'addRelative':{const x=family();x.joined.push(true);x.removed.push(false);x.ballots.push({});x.sent.push(false);render();break}
-  case 'send':{const x=family();if(!x.started||x.closed||!x.joined[familyRole]||x.removed[familyRole]||x.ids.some(id=>!(id in x.ballots[familyRole])))break;x.sent[familyRole]=true;notice='Ваш бюллетень отправлен. Итоги откроются после общего завершения согласно правилам комнаты.';familyPanel='room';if(x.joined.every((j,i)=>!j||x.removed[i]||x.sent[i]))x.closed=true;render();break}
+  case 'send':{const x=family();if(!x.started||x.closed||!x.joined[familyRole]||x.removed[familyRole]||x.ids.some(id=>!(id in x.ballots[familyRole])))break;x.sent[familyRole]=true;familyPanel='room';
+   if(x.joined.every((j,i)=>!j||x.removed[i]||x.sent[i]))x.closed=true;
+   notice=x.closed?'Ваш бюллетень отправлен. Все допущенные участники проголосовали.':'Ваш бюллетень отправлен. Голосование ещё идёт.';render();break}
   case 'newSolo':{
    const x=p();if(!x||!confirm('Начать новый проход? Текущие оценки сохранятся в истории.'))break;
    x.soloHistory??=[];x.soloHistory.push({title:'Подбор '+(x.soloHistory.length+1),ratings:{...x.ratings}});
@@ -930,10 +1062,10 @@ document.addEventListener('click',e=>{
   case 'restart':if(confirm('Сбросить оценки и вернуться в ожидание?')){const x=family();x.started=false;familyUndo=null;x.deferred={};x.review={};x.at={};x.ratingOrigins={};familyAt=0;x.ballots=x.joined.map(()=>({}));x.sent=x.joined.map(()=>false);for(let i=0;i<x.joined.length;i++)if(x.removed[i]){x.joined[i]=false;if(x.guests)delete x.guests[i]}x.removed=x.joined.map(()=>false)}render();break;
  }
 });
-function start(action){
+function start(action,sourceList=page==='Списки'?activeList:undefined){
  if(!p())return change('Проекты');
- if(!s.account){s.pending=action;openAuth('register',page);return}
- draft={mode:action,filter:structuredClone(p().filter),source:activeList?'list':'catalog',list:activeList};
+ if(!s.account){openAuth('register',page,{action,sourceList});return}
+ draft={mode:action,filter:structuredClone(p().filter),source:sourceList?'list':'catalog',list:sourceList};
  change('Настройка');
 }
 const exportControls=()=>'<div class="row" aria-label="Бесплатный экспорт">'+[['copy','Копировать список'],['png','Скачать PNG'],['pdf','Скачать PDF'],['docx','Скачать Word']].map(([id,label])=>button(label,'export_'+id,!listByKey(exportKey)?.ids.length)).join('')+'</div>';
@@ -1031,13 +1163,22 @@ async function exportList(format){
 }
 
 let touchStart;
-document.addEventListener('touchstart',e=>{touchStart=e.target.closest('.name-card')?[e.changedTouches[0].clientX,e.changedTouches[0].clientY]:null},{passive:true});
+document.addEventListener('touchstart',e=>{
+ const card=e.target.closest('.name-card:not(.exiting-card)'), touch=e.changedTouches[0];
+ touchStart=card&&!e.target.closest('button,input,select,summary,details,label,a')?[touch.clientX,touch.clientY,card,touch.identifier]:null;
+},{passive:true});
+document.addEventListener('touchcancel',()=>{touchStart=null},{passive:true});
 document.addEventListener('touchend',e=>{
  if(!touchStart)return;
- const [x,y]=touchStart;touchStart=null;
+ const [x,y,card,identifier]=touchStart;touchStart=null;
+ if(!card.isConnected||e.changedTouches[0].identifier!==identifier||!card.contains(e.target))return;
  const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
  const value=Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)?(dx>0?1:0):dy< -70&&Math.abs(dy)>Math.abs(dx)?2:null;
  if(value!==null)document.querySelector('[data-action="'+(page==='Семья'?'ballot':'vote')+value+'"]')?.click();
 },{passive:true});
-if(inviteAccess()&&!(page==='Пара'&&inviteRoute==='pair'&&role===1)&&!(page==='Семья'&&familyInvite&&familyRole===(inviteRoute==='parent'?1:2)))openInvite(inviteRoute);else render();
+const samePairInvite=page==='Пара'&&inviteRoute==='pair'&&role===1&&
+ (roomParam?pair()?.key===roomParam:pair()?.partnerDemo);
+const sameFamilyInvite=page==='Семья'&&familyInvite&&familyRole===(inviteRoute==='parent'?1:2)&&
+ (roomParam?family()?.key===roomParam:family()?.guestDemo);
+if(inviteAccess()&&!samePairInvite&&!sameFamilyInvite)openInvite(inviteRoute);else render();
 </script></html>
